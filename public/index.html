@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Plataforma de Ventas</title>
+</head>
+<body>
+    <h1>Plataforma de Ventas</h1>
+    
+    <div id="authPanel">
+        <h3>Acceso al Sistema</h3>
+        <input type="email" id="email" placeholder="Correo electrónico">
+        <input type="password" id="pass" placeholder="Contraseña">
+        <button onclick="login()">Ingresar</button>
+        <button onclick="registrar()">Registrarse</button>
+    </div>
+
+    <div id="storePanel" style="display:none;">
+        <h3>Catálogo de Productos</h3>
+        <div>
+            <input type="text" id="buscador" placeholder="Buscar equipo o producto...">
+            <button onclick="buscarProductos()">Buscar</button>
+        </div>
+        <ul id="listaProductos"></ul>
+
+        <h3>Carrito de Compra</h3>
+        <ul id="listaCarrito"></ul>
+        <p><strong>Total: $<span id="totalCarrito">0</span></strong></p>
+        <button onclick="comprar()">Procesar Compra</button>
+        <button onclick="logout()">Cerrar Sesión</button>
+    </div>
+
+    <script>
+        let token = '';
+        let carrito = [];
+
+        async function api(url, method = 'GET', body = null) {
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+            const res = await fetch(`/api${url}`, { method, headers, body: body ? JSON.stringify(body) : null });
+            return res.json();
+        }
+
+        async function login() {
+            const res = await api('/login', 'POST', { correo: email.value, password: pass.value });
+            if (res.token) {
+                token = res.token;
+                document.getElementById('authPanel').style.display = 'none';
+                document.getElementById('storePanel').style.display = 'block';
+                cargarProductos();
+            } else alert(res.error);
+        }
+
+        async function registrar() {
+            const res = await api('/registro', 'POST', { nombre: "Nuevo Cliente", correo: email.value, password: pass.value });
+            alert(res.mensaje || res.error);
+        }
+
+        async function cargarProductos() {
+            const prods = await api('/productos');
+            mostrarProductos(prods);
+        }
+
+        async function buscarProductos() {
+            const prods = await api(`/productos/buscar?q=${document.getElementById('buscador').value}`);
+            mostrarProductos(prods);
+        }
+
+        function mostrarProductos(prods) {
+            const lista = document.getElementById('listaProductos');
+            lista.innerHTML = '';
+            prods.forEach(p => {
+                lista.innerHTML += `<li>
+                    <span>${p.nombre} - $${p.precio}</span> 
+                    <button onclick="agregarAlCarrito('${p._id}', '${p.nombre}', ${p.precio})">Agregar</button>
+                </li>`;
+            });
+        }
+
+        function agregarAlCarrito(id, nombre, precio) {
+            carrito.push({ id_producto: id, nombre, cantidad: 1, precio_unitario: precio });
+            renderCarrito();
+        }
+
+        function renderCarrito() {
+            const lista = document.getElementById('listaCarrito');
+            lista.innerHTML = '';
+            let total = 0;
+            carrito.forEach(p => {
+                total += parseFloat(p.precio_unitario);
+                lista.innerHTML += `<li>${p.nombre} - $${p.precio_unitario}</li>`;
+            });
+            document.getElementById('totalCarrito').innerText = total;
+        }
+
+        async function comprar() {
+            if (carrito.length === 0) return alert('El carrito está vacío');
+            const total = document.getElementById('totalCarrito').innerText;
+            const res = await api('/pedidos', 'POST', { productos: carrito, total });
+            alert(res.mensaje);
+            carrito = [];
+            renderCarrito();
+            cargarProductos(); 
+        }
+
+        function logout() {
+            token = '';
+            document.getElementById('authPanel').style.display = 'block';
+            document.getElementById('storePanel').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
